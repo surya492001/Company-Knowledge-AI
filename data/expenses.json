@@ -1,0 +1,37 @@
+[
+    {
+        "expense_id": "EXP001",
+        "department": "IT",
+        "year": 2025,
+        "category": "Cloud Infrastructure",
+        "amount": 1200000
+    },
+    {
+        "expense_id": "EXP002",
+        "department": "IT",
+        "year": 2025,
+        "category": "Software Licenses",
+        "amount": 350000
+    },
+    {
+        "expense_id": "EXP003",
+        "department": "IT",
+        "year": 2025,
+        "category": "Hardware",
+        "amount": 250000
+    },
+    {
+        "expense_id": "EXP004",
+        "department": "Finance",
+        "year": 2025,
+        "category": "Accounting Software",
+        "amount": 150000
+    },
+    {
+        "expense_id": "EXP005",
+        "department": "HR",
+        "year": 2025,
+        "category": "Recruitment",
+        "amount": 100000
+    }
+]

@@ -1,0 +1,50 @@
+[
+    {
+        "employee_id": "EMP1001",
+        "name": "Priya Sharma",
+        "department": "IT",
+        "designation": "IT Manager",
+        "salary": 140000,
+        "email": "priya@technova.com"
+    },
+    {
+        "employee_id": "EMP1024",
+        "name": "Rahul Nair",
+        "department": "IT",
+        "designation": "Software Engineer",
+        "salary": 95000,
+        "email": "rahul@technova.com"
+    },
+    {
+        "employee_id": "EMP1025",
+        "name": "Arjun Menon",
+        "department": "IT",
+        "designation": "Data Analyst",
+        "salary": 85000,
+        "email": "arjun@technova.com"
+    },
+    {
+        "employee_id": "EMP2001",
+        "name": "Ananya Rao",
+        "department": "Finance",
+        "designation": "Finance Manager",
+        "salary": 125000,
+        "email": "ananya@technova.com"
+    },
+    {
+        "employee_id": "EMP2002",
+        "name": "Meera Iyer",
+        "department": "Finance",
+        "designation": "Accountant",
+        "salary": 75000,
+        "email": "meera@technova.com"
+    },
+    {
+        "employee_id": "EMP3001",
+        "name": "Karan Mehta",
+        "department": "HR",
+        "designation": "HR Manager",
+        "salary": 110000,
+        "email": "karan@technova.com"
+    }
+]

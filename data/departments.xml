@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<company><department><name>IT</name><manager>Priya Sharma</manager><manager_id>EMP1001</manager_id></department><department><name>Finance</name><manager>Ananya Rao</manager><manager_id>EMP2001</manager_id></department><department><name>HR</name><manager>Karan Mehta</manager><manager_id>EMP3001</manager_id></department></company>

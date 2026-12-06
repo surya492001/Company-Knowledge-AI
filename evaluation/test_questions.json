@@ -1,0 +1,42 @@
+[
+  {
+    "question": "Who is the manager of the IT department?",
+    "expected_answer": "Priya Sharma",
+    "answerable": true
+  },
+  {
+    "question": "What is Rahul's employee ID?",
+    "expected_answer": "EMP1024",
+    "answerable": true
+  },
+  {
+    "question": "What is Rahul's salary?",
+    "expected_answer": "95000",
+    "answerable": true
+  },
+  {
+    "question": "What is the annual IT expenditure?",
+    "expected_answer": "1800000",
+    "answerable": true
+  },
+  {
+    "question": "What is the annual leave entitlement?",
+    "expected_answer": "20 days",
+    "answerable": true
+  },
+  {
+    "question": "How many employees work in Finance?",
+    "expected_answer": "2",
+    "answerable": true
+  },
+  {
+    "question": "What is the maternity leave policy?",
+    "expected_answer": "Information unavailable",
+    "answerable": false
+  },
+  {
+    "question": "What is the Singapore office address?",
+    "expected_answer": "Information unavailable",
+    "answerable": false
+  }
+]
