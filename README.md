@@ -1,4 +1,4 @@
-# 🤖 Company Knowledge AI
+#  Company Knowledge AI
 
 **An AI-powered internal knowledge assistant built using Retrieval-Augmented Generation (RAG).**
 
