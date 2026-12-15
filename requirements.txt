@@ -7,3 +7,7 @@ pinecone
 google-genai
 python-dotenv
 streamlit
+openai
+langchain
+langchain-openai
+langchain-core

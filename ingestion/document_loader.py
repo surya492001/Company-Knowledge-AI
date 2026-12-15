@@ -19,7 +19,7 @@ from ingestion.drive_loader import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-FOLDER_ID = "1fRYuWaHQ7J8kn49zKR_dQjnhpj3uahXwpython -m ingestion.document_loader"
+FOLDER_ID = "1fRYuWaHQ7J8kn49zKR_dQjnhpj3uahXw"
 
 OUTPUT_FILE = (
     PROJECT_ROOT / "data" / "extracted_documents.json"

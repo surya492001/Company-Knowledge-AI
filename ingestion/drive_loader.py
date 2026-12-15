@@ -5,6 +5,7 @@ from pathlib import Path
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
+from google.auth.exceptions import RefreshError
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
@@ -42,7 +43,11 @@ def authenticate_google_drive():
 
     if creds and creds.expired and creds.refresh_token:
 
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            # Token expired or revoked: fall through to a fresh sign-in.
+            creds = None
 
     if not creds or not creds.valid:
 
