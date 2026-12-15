@@ -336,7 +336,6 @@ The objective of Company Knowledge AI is to demonstrate how Retrieval-Augmented 
 
 **Suryanarayan Satheesh Pillai**
 
-MBA in Business Analytics | Full Stack Developer | AI Engineering Enthusiast
 
 
 ---
