@@ -16,6 +16,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_core.tools import tool
 
+from retrieval.structured_query import format_amounts, misplaced_amounts
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -137,7 +139,7 @@ def _complete(system, user, max_tokens=2500):
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                temperature=0.1,
+                temperature=0,
                 max_tokens=budget,
             )
         except Exception as error:  # timeout / rate limit on a free model
@@ -157,6 +159,15 @@ def _complete(system, user, max_tokens=2500):
     if last_text:
         return last_text  # truncated, but better than nothing
     raise RuntimeError(f"The model gave no usable response ({last_error or 'empty'}).")
+
+
+def _complete_checked(context, system, user, max_tokens):
+    """_complete, but never return an amount with digits added or lost."""
+    for _ in range(3):
+        answer = _complete(system, user, max_tokens)
+        if not misplaced_amounts(answer, context):
+            return answer
+    raise RuntimeError("The model kept miscopying amounts. Please try again.")
 
 
 def _finish(answer, sources):
@@ -185,9 +196,13 @@ def summarize(topic="", file_name="", max_words=150):
     else:
         docs = _search(topic)
     context, sources = _build_context(docs)
+    context = format_amounts(context)
     if not context:
         return NO_EVIDENCE
     focus = f" Focus on: {topic}." if topic.strip() else ""
+    if file_name.strip():
+        focus += (f" The sources are the complete file: exactly {len(sources)} record(s)."
+                  " Never write 'at least' for a count.")
     prompt = (
         f"Write a brief of the sources below in at most {max_words} words.{focus}\n"
         "Rules:\n"
@@ -197,10 +212,12 @@ def summarize(topic="", file_name="", max_words=150):
         "- If the sources do not cover the focus, say so instead of guessing.\n"
         "- Amounts are Indian rupees (INR): write them with the ₹ symbol and Indian\n"
         "  digit grouping, e.g. ₹12,00,000. Never use $ or convert currency.\n"
+        "- Do not add details the sources lack, e.g. 'per month' for a salary.\n"
         "- If you give a total, list every amount added with its citation.\n\n"
         f"{context}"
     )
-    answer = _complete(
+    answer = _complete_checked(
+        context,
         "You are a precise company-knowledge summarizer.", prompt, 2500
     )
     return _finish(answer, sources)
@@ -212,6 +229,7 @@ def build_document(template, topic):
         return "Provide both a template and a topic."
     docs = _search(topic)
     context, sources = _build_context(docs)
+    context = format_amounts(context)
     if not context:
         return NO_EVIDENCE
     prompt = (
@@ -227,7 +245,7 @@ def build_document(template, topic):
         "- A total or count is allowed ONLY if the field asks for it and every\n"
         "  record needed is in the sources of the SAME department/topic and\n"
         "  matching meaning (e.g. expenses for expenditure, not salaries). Show\n"
-        "  the working, e.g. '1800000 (1200000 + 350000 + 250000) [3][4][5]'.\n"
+        "  the working, e.g. '2050000 (1200000 + 350000 + 500000) [3][4][5]'.\n"
         "- Every filled field needs a citation; 'Not found' fields need none.\n"
         f"- If a field is not supported by the sources write '{NOT_FOUND}'.\n"
         "- Amounts are Indian rupees (INR): write them with the ₹ symbol and Indian\n"
@@ -235,7 +253,8 @@ def build_document(template, topic):
         "- Never invent names, numbers or dates. Output only the document.\n\n"
         f"TEMPLATE:\n{template}\n\n{context}"
     )
-    answer = _complete(
+    answer = _complete_checked(
+        context,
         "You are a careful document generator that never adds unsupported facts.",
         prompt,
         3500,

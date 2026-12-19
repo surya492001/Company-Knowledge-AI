@@ -285,6 +285,32 @@ def process_file(file_path, file_info):
 # 7. MAIN INGESTION PIPELINE
 # ==========================================
 
+def load_previous_documents():
+
+    if not OUTPUT_FILE.exists():
+        return []
+
+    with open(OUTPUT_FILE, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def previous_documents_for(file_info, previous, listed_ids):
+    """Last good documents of a file that failed this time.
+
+    Also matches by name when the file was replaced in Drive (new ID).
+    """
+
+    return [
+        document
+        for document in previous
+        if document["metadata"]["file_id"] == file_info["id"]
+        or (
+            document["metadata"]["file_name"] == file_info["name"]
+            and document["metadata"]["file_id"] not in listed_ids
+        )
+    ]
+
+
 def main():
 
     print("\n========== DOCUMENT INGESTION ==========")
@@ -299,7 +325,7 @@ def main():
 
     print("\nStep 2: Downloading files...")
 
-    downloaded_files = download_drive_files(
+    downloaded_files, failed_files = download_drive_files(
         drive,
         FOLDER_ID
     )
@@ -311,6 +337,39 @@ def main():
     all_documents = []
 
     report = []
+
+    # A file that fails keeps its last good documents, so its vectors
+    # stay in Pinecone instead of being removed as stale.
+    previous = load_previous_documents()
+
+    listed_ids = {
+        item["file_info"]["id"]
+        for item in downloaded_files + failed_files
+    }
+
+    def keep_previous(file_info, reason):
+
+        kept = previous_documents_for(file_info, previous, listed_ids)
+
+        all_documents.extend(kept)
+
+        report.append({
+
+            "file_name": file_info["name"],
+
+            "file_id": file_info["id"],
+
+            "status": "FAILED",
+
+            "reason": reason,
+
+            "kept_documents": len(kept)
+
+        })
+
+    for item in failed_files:
+
+        keep_previous(item["file_info"], item["reason"])
 
     for item in downloaded_files:
 
@@ -367,15 +426,7 @@ def main():
                 f"Failed to process {file_name}: {error}"
             )
 
-            report.append({
-
-                "file_name": file_name,
-
-                "status": "FAILED",
-
-                "reason": str(error)
-
-            })
+            keep_previous(file_info, str(error))
 
     # STEP 4: Save extracted documents
 
@@ -450,6 +501,8 @@ def main():
     print(REPORT_FILE)
 
     print("\nDocument ingestion completed!")
+
+    return report
 
 
 # ==========================================

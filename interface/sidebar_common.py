@@ -25,8 +25,13 @@ def render_refresh_button():
         from ingest_all import run_ingestion
         with st.status("Refreshing knowledge base...", expanded=True) as status:
             try:
-                run_ingestion(log=st.write)
-                status.update(label="Knowledge base refreshed", state="complete")
+                problems = run_ingestion(log=st.write)
+                if problems:
+                    status.update(label="Refreshed with problems", state="error")
+                    st.warning("Not fully up to date:\n\n"
+                               + "\n".join(f"- {p}" for p in problems))
+                else:
+                    status.update(label="Knowledge base refreshed", state="complete")
             except Exception as error:
                 status.update(label="Refresh failed", state="error")
                 import traceback

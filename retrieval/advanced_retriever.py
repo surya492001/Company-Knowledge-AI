@@ -35,6 +35,10 @@ FINAL_RESULT_COUNT = 5
 
 RRF_K = 60
 
+# Always pass the best few results on, even below the threshold: the score
+# depends heavily on wording, and the LLM still refuses unsupported answers.
+MIN_KEPT_RESULTS = 3
+
 # Relevance threshold for cross-encoder scores.
 # We will calibrate this using your actual test results.
 MIN_RERANK_SCORE = float(
@@ -214,8 +218,9 @@ def rerank_results(
     # Keep only results that meet the configured threshold.
     filtered_documents = [
         document
-        for document in reranked_documents
+        for position, document in enumerate(reranked_documents)
         if document["rerank_score"] >= MIN_RERANK_SCORE
+        or position < MIN_KEPT_RESULTS
     ]
 
     print("\nReranking scores:")

@@ -11,3 +11,9 @@ openai
 langchain
 langchain-openai
 langchain-core
+langchain-text-splitters
+pymupdf
+pdfplumber
+pandas
+altair
+google-auth

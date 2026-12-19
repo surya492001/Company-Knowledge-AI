@@ -45,6 +45,21 @@ class KBToolTests(unittest.TestCase):
         with patch.object(kb_tools, "_local_docs", return_value=[]):
             self.assertIn("No document matching", kb_tools.summarize(file_name="zzz"))
 
+    def test_miscopied_amount_is_retried(self):
+        docs = [{"text": '{\n  "name": "Priya",\n  "salary": 140000\n}',
+                 "file_name": "employees.json", "record_id": "EMP1001"}]
+        prompts = []
+        replies = iter(["Priya earns ₹14,00,000 [1]", "Priya earns ₹1,40,000 [1]"])
+        def fake(system, user, max_tokens=0):
+            prompts.append(user)
+            return next(replies)
+        with patch.object(kb_tools, "_local_docs", return_value=docs), \
+             patch.object(kb_tools, "_complete", side_effect=fake):
+            out = kb_tools.summarize(file_name="employees.json")
+        self.assertIn("₹1,40,000", prompts[0])
+        self.assertIn("₹1,40,000 [1]", out)
+        self.assertEqual(len(prompts), 2)
+
     def test_langchain_wrappers_registered(self):
         names = {t.name for t in kb_tools.KB_TOOLS}
         self.assertEqual(names, {"summarize_knowledge_base", "generate_document"})

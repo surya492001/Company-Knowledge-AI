@@ -147,12 +147,15 @@ def download_file(drive, file_info):
 
     file_path = DOWNLOAD_DIR / f"{file_id}_{file_name}"
 
+    # Write to a temporary name so a failed download keeps the old copy.
+    part_path = file_path.with_name(file_path.name + ".part")
+
     request = drive.files().get_media(
         fileId=file_id,
         supportsAllDrives=True
     )
 
-    with open(file_path, "wb") as file:
+    with open(part_path, "wb") as file:
 
         downloader = MediaIoBaseDownload(
             file,
@@ -172,6 +175,8 @@ def download_file(drive, file_info):
                     f"{int(status.progress() * 100)}%"
                 )
 
+    part_path.replace(file_path)
+
     print(f"Downloaded successfully: {file_name}")
 
     return file_path
@@ -188,7 +193,15 @@ def download_drive_files(drive, folder_id):
         folder_id
     )
 
+    if not files:
+        raise RuntimeError(
+            "Google Drive returned no files, so nothing was changed. "
+            "Check the folder and its sharing settings."
+        )
+
     downloaded_files = []
+
+    failed_files = []
 
     print("\nFiles found:", len(files))
 
@@ -215,9 +228,14 @@ def download_drive_files(drive, folder_id):
                 f"Download failed: {file_info['name']}: {error}"
             )
 
+            failed_files.append({
+                "file_info": file_info,
+                "reason": f"Download failed: {error}"
+            })
+
     print("\nTotal downloaded:", len(downloaded_files))
 
-    return downloaded_files
+    return downloaded_files, failed_files
 
 
 # ======================================
@@ -230,7 +248,7 @@ if __name__ == "__main__":
 
     drive = connect_drive()
 
-    downloaded = download_drive_files(
+    downloaded, _ = download_drive_files(
         drive,
         FOLDER_ID
     )

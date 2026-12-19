@@ -27,10 +27,7 @@ from answering.answer_generator import (
     generate_answer
 )
 
-from retrieval.structured_query import (
-    is_expense_total_question,
-    get_expense_total
-)
+from retrieval.structured_query import answer_fact
 
 
 # --------------------------------------------------
@@ -458,12 +455,11 @@ if question:
 
         try:
 
-            # Expense totals are calculated from the complete structured
-            # expense dataset, not from the limited top-K RAG results.
-            if is_expense_total_question(question):
-                with st.spinner("Calculating expense total from company records..."):
-                    result = get_expense_total(question)
-            else:
+            # Factual questions (amounts, people, managers, projects, leave)
+            # are answered exactly from the records. Anything the lookup does
+            # not fully understand goes through normal RAG.
+            result = answer_fact(question)
+            if result is None:
                 with st.spinner("Searching company documents..."):
                     retrieved_documents = retrieve(
                         question,

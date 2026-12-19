@@ -6,6 +6,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from retrieval.structured_query import format_amounts, misplaced_amounts
 from retrieval.advanced_retriever import (
     load_models,
     connect_pinecone,
@@ -28,9 +29,7 @@ OPENROUTER_MODEL = os.getenv(
     "openrouter/free"
 )
 
-MIN_RERANK_SCORE = float(
-    os.getenv("MIN_RERANK_SCORE", "0.0")
-)
+MAX_ATTEMPTS = 3
 
 NO_ANSWER = (
     "I couldn't find this information in "
@@ -63,55 +62,6 @@ def connect_llm():
     print("Connected to OpenRouter successfully.")
 
     return client
-
-
-# --------------------------------------------------
-# 3. FILTER DOCUMENTS BY RELEVANCE
-# --------------------------------------------------
-
-def filter_relevant_documents(retrieved_documents):
-
-    relevant_documents = []
-
-    print("\n========== EVIDENCE FILTERING ==========")
-
-    for document in retrieved_documents:
-
-        score = document.get("rerank_score")
-
-        if score is None:
-            print(
-                f"Rejected {document.get('file_name')}: "
-                "Missing reranking score."
-            )
-            continue
-
-        score = float(score)
-
-        if score >= MIN_RERANK_SCORE:
-
-            relevant_documents.append(document)
-
-            print(
-                f"Accepted {document.get('file_name')} | "
-                f"Score: {score:.4f}"
-            )
-
-        else:
-
-            print(
-                f"Rejected {document.get('file_name')} | "
-                f"Score: {score:.4f}"
-            )
-
-    print(
-        f"\nAccepted documents: "
-        f"{len(relevant_documents)}"
-    )
-
-    print("========================================")
-
-    return relevant_documents
 
 
 # --------------------------------------------------
@@ -310,23 +260,12 @@ def generate_answer(
             "sources": []
         }
 
-    # Step 1: Filter evidence again before sending
-    # it to the LLM.
-    relevant_documents = filter_relevant_documents(
+    # Step 1: Prepare context.
+    context, sources = prepare_context(
         retrieved_documents
     )
 
-    if not relevant_documents:
-
-        return {
-            "answer": NO_ANSWER,
-            "sources": []
-        }
-
-    # Step 2: Prepare context.
-    context, sources = prepare_context(
-        relevant_documents
-    )
+    context = format_amounts(context)
 
     if not context.strip():
 
@@ -335,90 +274,102 @@ def generate_answer(
             "sources": []
         }
 
-    # Step 3: Create prompt.
+    # Step 2: Create prompt.
     prompt = create_prompt(
         question,
         context
     )
 
+    # A free model sometimes returns nothing or forgets its citations.
+    # Ask again instead of showing the user a wrong "not found".
+    failure = SERVICE_UNAVAILABLE
+
     try:
 
-        print("\nGenerating answer using OpenRouter...")
+        for _ in range(MAX_ATTEMPTS):
 
-        response = client.chat.completions.create(
+            print("\nGenerating answer using OpenRouter...")
 
-            model=OPENROUTER_MODEL,
+            response = client.chat.completions.create(
 
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "You are a strict company-data "
-                        "RAG assistant. Answer only from "
-                        "the supplied evidence."
-                    )
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
+                model=OPENROUTER_MODEL,
 
-            temperature=0.1,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a strict company-data "
+                            "RAG assistant. Answer only from "
+                            "the supplied evidence."
+                        )
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
 
-            max_tokens=1000
-        )
+                temperature=0,
 
-        # Handle empty and block-style responses from OpenAI-compatible APIs.
-        answer = None
-        choices = getattr(response, "choices", None) if response else None
+                max_tokens=2500
+            )
 
-        if choices:
-            message = getattr(choices[0], "message", None)
-            answer = getattr(message, "content", None)
+            # Handle empty and block-style responses from OpenAI-compatible APIs.
+            answer = None
+            choices = getattr(response, "choices", None) if response else None
 
-        if isinstance(answer, list):
-            text_parts = []
-            for block in answer:
-                if isinstance(block, dict):
-                    block_text = block.get("text")
-                else:
-                    block_text = getattr(block, "text", None)
-                if isinstance(block_text, str):
-                    text_parts.append(block_text)
-            answer = "\\n".join(text_parts)
+            if choices:
+                message = getattr(choices[0], "message", None)
+                answer = getattr(message, "content", None)
 
-        if not isinstance(answer, str) or not answer.strip():
-            print("OpenRouter returned an empty or unusable response.")
+            if isinstance(answer, list):
+                text_parts = []
+                for block in answer:
+                    if isinstance(block, dict):
+                        block_text = block.get("text")
+                    else:
+                        block_text = getattr(block, "text", None)
+                    if isinstance(block_text, str):
+                        text_parts.append(block_text)
+                answer = "\n".join(text_parts)
+
+            if not isinstance(answer, str) or not answer.strip():
+                print("OpenRouter returned an empty or unusable response.")
+                failure = SERVICE_UNAVAILABLE
+                continue
+
+            answer = answer.strip()
+
+            # Step 3: Validate citations.
+            print("\nValidating answer evidence...")
+
+            is_valid, cited_sources = validate_answer(
+                answer,
+                sources
+            )
+
+            if is_valid and misplaced_amounts(answer, context):
+                print("Answer rejected: an amount was miscopied.")
+                failure = SERVICE_UNAVAILABLE
+                continue
+
+            if not is_valid:
+
+                print("Answer rejected by evidence validation.")
+
+                failure = NO_ANSWER
+                continue
+
+            print("Answer passed citation validation.")
+
             return {
-                "answer": SERVICE_UNAVAILABLE,
-                "sources": []
+                "answer": answer,
+                "sources": cited_sources
             }
-
-        answer = answer.strip()
-
-        # Step 4: Validate citations.
-        print("\nValidating answer evidence...")
-
-        is_valid, cited_sources = validate_answer(
-            answer,
-            sources
-        )
-
-        if not is_valid:
-
-            print("Answer rejected by evidence validation.")
-
-            return {
-                "answer": NO_ANSWER,
-                "sources": []
-            }
-
-        print("Answer passed citation validation.")
 
         return {
-            "answer": answer,
-            "sources": cited_sources
+            "answer": failure,
+            "sources": []
         }
 
     except Exception as error:

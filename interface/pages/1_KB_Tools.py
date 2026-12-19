@@ -15,20 +15,23 @@ from theme import apply_theme
 
 from tools.analysis_tools import analyze, rate
 from tools.kb_tools import EXTRACTED_PATH, TEMPLATES, build_document, summarize
+from tools.viz_tools import (CHARTS, build_chart, departments, describe,
+                             to_altair, visualize)
 
 st.set_page_config(page_title="Knowledge Base Tools", page_icon="🛠️",
                    layout="wide", initial_sidebar_state="expanded")
 apply_theme()
 
 st.title("Knowledge Base Tools")
-st.caption("Summarize, generate documents, analyze data quality and chat with the agent.")
+st.caption("Summarize, generate documents, analyze data quality, "
+           "visualize data and chat with the agent.")
 
 with st.sidebar:
     render_refresh_button()
 
-tab_sum, tab_doc, tab_ana, tab_rate, tab_chat = st.tabs(
+tab_sum, tab_doc, tab_ana, tab_rate, tab_viz, tab_chat = st.tabs(
     ["Summarizer", "Document Generator", "Data Analysis",
-     "Quality Rating", "Agent Chat"]
+     "Quality Rating", "Data Visualization", "Agent Chat"]
 )
 
 
@@ -106,6 +109,54 @@ def render_rate():
                 st.error(f"Rating failed: {error}")
 
 
+# -------------------------------------------------- Data visualization
+def show_chart(spec, key):
+    # theme=None keeps the chart's own dark colours.
+    st.altair_chart(to_altair(spec), width="stretch", theme=None, key=key)
+
+
+@st.fragment
+def render_viz():
+    left, right = st.columns(2)
+    with left:
+        chart = st.selectbox("Chart", list(CHARTS), key="viz_chart",
+                             format_func=lambda c: CHARTS[c][0])
+    with right:
+        dept = st.selectbox("Department (optional)",
+                            ["All departments", *departments()], key="viz_dept")
+    show = st.button("Show chart")
+    request = st.text_input("Or describe the chart", key="viz_request",
+                            placeholder="e.g. show IT expenses")
+    ask = st.button("Show from description")
+
+    if show or ask:
+        try:
+            if show:
+                spec = build_chart(chart, "" if dept == "All departments" else dept)
+                text = describe(spec)
+            else:
+                text, spec = visualize(request)
+            if spec:
+                show_chart(spec, "viz_result")
+                st.markdown(text)
+            else:
+                st.info(text)
+        except ValueError as error:
+            st.info(str(error))
+        except Exception as error:
+            st.error(f"Visualization failed: {error}")
+
+    st.divider()
+    st.markdown("#### Overview")
+    for column, name in zip(st.columns(2), ("expenses_by_department",
+                                            "average_salary_by_department")):
+        with column:
+            try:
+                show_chart(build_chart(name), f"viz_default_{name}")
+            except Exception as error:
+                st.info(str(error))
+
+
 # ---------------------------------------------------------- Agent chat
 @st.cache_resource(show_spinner="Starting agent...")
 def load_agent():
@@ -118,28 +169,41 @@ def render_chat():
     st.caption("The agent picks the right tool itself. Needs a free "
                "OpenRouter model that supports tool calling "
                "(OPENROUTER_AGENT_MODEL in .env).")
-    history = st.session_state.setdefault("kb_chat", [])
-    for role, text in history:
+    history = st.session_state.setdefault("kb_history", [])  # (role, text, charts)
+    for i, (role, text, charts) in enumerate(history):
         with st.chat_message(role):
             st.markdown(text)
+            for j, spec in enumerate(charts):
+                show_chart(spec, f"chat_{i}_{j}")
 
     # Inside a tab, st.chat_input renders inline instead of pinned.
     prompt = st.chat_input("Ask the knowledge-base agent...")
     if prompt:
-        history.append(("user", prompt))
+        history.append(("user", prompt, []))
         with st.chat_message("user"):
             st.markdown(prompt)
+        charts = []
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 try:
                     result = load_agent().invoke(
-                        {"messages": [(r, t) for r, t in history]},
+                        {"messages": [(r, t) for r, t, _ in history]},
                         config={"recursion_limit": 8},
                     )
                     reply = result["messages"][-1].content
                     reply = re.sub(r"</?\w*(?:answer|think|response)\w*>", "", str(reply)).strip()
+                    # An exact lookup is shown word for word, not as reworded by the LLM.
+                    exact = [m.artifact for m in result["messages"]
+                             if getattr(m, "type", "") == "tool"
+                             and m.name == "lookup_company_fact" and m.artifact]
+                    if exact:
+                        reply = "\n\n".join(dict.fromkeys(exact))
                     used = [m.name for m in result["messages"]
                             if getattr(m, "type", "") == "tool"]
+                    charts = [m.artifact for m in result["messages"]
+                              if getattr(m, "type", "") == "tool"
+                              and m.name == "visualize_knowledge_base_data"
+                              and m.artifact]
                     counts = {n: used.count(n) for n in dict.fromkeys(used)}
                     trace = ", ".join(f"{n} x{c}" if c > 1 else n
                                       for n, c in counts.items())
@@ -147,7 +211,9 @@ def render_chat():
                 except Exception as error:
                     reply = f"Agent error: {error}"
             st.markdown(reply)
-        history.append(("assistant", reply))
+            for j, spec in enumerate(charts):
+                show_chart(spec, f"chat_{len(history)}_{j}")
+        history.append(("assistant", reply, charts))
 
 
 # ------------------------------------------------------------- Layout
@@ -159,5 +225,7 @@ with tab_ana:
     render_ana()
 with tab_rate:
     render_rate()
+with tab_viz:
+    render_viz()
 with tab_chat:
     render_chat()

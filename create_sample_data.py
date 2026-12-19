@@ -106,7 +106,7 @@ expenses = [
         "department": "IT",
         "year": 2025,
         "category": "Hardware",
-        "amount": 250000
+        "amount": 500000
     },
     {
         "expense_id": "EXP004",

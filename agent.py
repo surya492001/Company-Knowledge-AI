@@ -11,11 +11,13 @@ from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
 
 from tools.analysis_tools import ANALYSIS_TOOLS
+from tools.fact_tools import FACT_TOOLS
 from tools.kb_tools import KB_TOOLS
+from tools.viz_tools import VIZ_TOOLS
 
 load_dotenv()
 
-TOOLS = [*KB_TOOLS, *ANALYSIS_TOOLS]
+TOOLS = [*FACT_TOOLS, *KB_TOOLS, *ANALYSIS_TOOLS, *VIZ_TOOLS]
 
 # The agent needs a model that supports tool calling. 'openrouter/free' may
 # route to one that doesn't; if tools are never called, set
@@ -25,7 +27,7 @@ model = ChatOpenAI(
                     os.getenv("OPENROUTER_MODEL", "openrouter/free")),
     base_url="https://openrouter.ai/api/v1",
     api_key=os.getenv("OPENROUTER_API_KEY"),
-    temperature=0.1,
+    temperature=0,
     max_tokens=1500,
 )
 
@@ -33,10 +35,15 @@ agent = create_agent(
     model=model,
     tools=TOOLS,
     system_prompt=(
-        "You are a company knowledge assistant. Use summarize_knowledge_base "
+        "You are a company knowledge assistant. For a factual question "
+        "(amounts, salaries, people, managers, projects, leave days) call "
+        "lookup_company_fact first. Use summarize_knowledge_base "
         "for summaries/briefs, generate_document for filling templates, "
-        "analyze_knowledge_base_data to find inconsistencies or errors, and "
-        "rate_document_quality to rate a file from 1 to 10. "
+        "analyze_knowledge_base_data to find inconsistencies or errors, "
+        "rate_document_quality to rate a file from 1 to 10, and "
+        "visualize_knowledge_base_data to show, chart or compare expenses, "
+        "salaries or projects (e.g. 'show IT expenses'); the app draws the "
+        "chart itself, so never draw one in text. "
         "Pass the tool output to the user as-is, keeping its Sources list. "
         "Never add facts the tools did not return. Call each tool at most once "
         "per question, then answer from its result."

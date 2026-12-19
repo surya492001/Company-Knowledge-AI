@@ -2,26 +2,43 @@
 
 **An AI-powered internal knowledge assistant built using Retrieval-Augmented Generation (RAG), extended with a LangChain agent and custom knowledge-base tools.**
 
-Company Knowledge AI is an intelligent chatbot that helps employees retrieve information from internal company documents. It uses semantic search, hybrid retrieval, reranking, and Large Language Models (LLMs) to provide relevant, context-aware answers with supporting source citations. An agent layer adds custom tools for summarising, document generation, data analysis and data quality rating.
+Company Knowledge AI is an intelligent chatbot that helps employees retrieve information from internal company documents. It uses semantic search, hybrid retrieval, reranking, and Large Language Models (LLMs) to provide relevant, context-aware answers with supporting source citations. An agent layer adds custom tools for summarising, document generation, data analysis, data quality rating and data visualization.
 
 The project demonstrates how AI agents and RAG pipelines can be applied to enterprise knowledge management.
+
+## 📸 Screenshots
+
+<!-- Save your screenshots in docs/images/ with exactly these file names and they will appear here. -->
+> Put the image files in `docs/images/`, using the file names below.
+
+### Chatbot
+
+![Chatbot page](docs/images/chatbot.png)
+
+### KB Tools
+
+![KB Tools page](docs/images/kb_tools.png)
+
+### Data Visualization
+
+![Data Visualization tab](docs/images/data_visualization.png)
 
 ## 🚀 Key Features
 
 - **Google Drive Integration:** Download company documents from Google Drive.
 - **Multi-Format Document Processing:** Supports JSON, XML, and PDF files.
 - **Document Ingestion:** Extract, clean, and process information from different document formats.
-- **On-Demand Ingestion:** Re-run the full ingestion pipeline from the command line or the "Refresh knowledge base" button; stale vectors are removed from Pinecone.
+- **On-Demand Ingestion:** Re-run the full ingestion pipeline from the command line or the "Refresh knowledge base" button; stale vectors are removed from Pinecone. A file that fails keeps its old data, and the failure is reported.
 - **Intelligent Chunking:** Split documents into meaningful chunks while preserving metadata.
 - **Semantic Search:** Retrieve relevant information using vector embeddings.
 - **Hybrid Retrieval:** Combine semantic search and keyword-based search.
 - **Reranking:** Improve retrieval relevance using a Cross-Encoder model.
 - **RAG-Based Answer Generation:** Generate answers using retrieved company information.
 - **Source Citations:** Display supporting document references with answers.
-- **Structured Data Querying:** Calculate expense totals directly from structured records instead of relying on approximate LLM calculations.
+- **Structured Data Querying:** Answer factual questions (expenses, salaries, employees, managers, projects, leave days) directly from the records instead of relying on approximate LLM answers.
 - **Hallucination Control:** Instruct the model to answer only from available company documents and indicate when information is missing.
-- **LangChain Agent with Custom Tools:** The LLM chooses between four custom tools: Knowledge Base Summarizer, Template-Based Document Generator, Data Analysis Tool and Data Quality Rating Tool.
-- **Interactive Chat Interface:** Multipage Streamlit app with the chatbot, a KB Tools page (Summarizer, Document Generator, Data Analysis, Quality Rating and Agent Chat tabs), a "Refresh knowledge base" sidebar button on every page, and a shared dark theme.
+- **LangChain Agent with Custom Tools:** The LLM chooses between six custom tools: Company Fact Lookup, Knowledge Base Summarizer, Template-Based Document Generator, Data Analysis Tool, Data Quality Rating Tool and Data Visualization Tool.
+- **Interactive Chat Interface:** Multipage Streamlit app with the chatbot, a KB Tools page (Summarizer, Document Generator, Data Analysis, Quality Rating, Data Visualization and Agent Chat tabs), a "Refresh knowledge base" sidebar button on every page, and a shared dark theme.
 
 ## 🏗️ Architecture
 
@@ -43,29 +60,38 @@ The project demonstrates how AI agents and RAG pipelines can be applied to enter
                        |
                        v
                  Pinecone DB
-                       |
-                       v
+
 User Question ---> Streamlit UI
                        |
                        v
-                 Retrieval
-                       |
-              Hybrid Search + RRF
-                       |
-                       v
-                   Reranking
-                       |
-                       v
-                 Context Builder
-                       |
-                       v
-                 OpenRouter LLM
-                       |
-                       v
-              Answer + Citations
+          Exact lookup understands it?
+             |                   |
+            yes                  no
+             |                   |
+             v                   v
+      Answer built in      Hybrid Search + RRF
+      code from the              |
+      extracted records          v
+      + citations            Reranking
+                                 |
+                                 v
+                          Context Builder
+                                 |
+                                 v
+                          OpenRouter LLM
+                                 |
+                                 v
+                         Answer + Citations
 ```
 
-**Structured query path:** Expense-total questions are routed to a separate Python module that reads the complete expense dataset and calculates totals deterministically.
+**Data sources:** Google Drive is the source of truth. A refresh writes the same content to two places:
+
+| Store | Used for |
+|---|---|
+| `data/extracted_documents.json` | Exact answers, charts, data analysis, quality rating, file summaries |
+| Pinecone | Search for other chatbot questions, topic summaries and generated documents |
+
+**Structured query path:** `retrieval/structured_query.py` answers factual questions in code, so the same question always gets the same answer. It answers only when it recognises every word of the question; everything else goes through RAG. The chatbot, the agent tools and the charts all read `data/extracted_documents.json`, which a refresh rebuilds from Google Drive. The sample files in `data/` are used only if that file is missing.
 
 **Agent and tools path:**
 
@@ -80,12 +106,25 @@ User Question ---> Streamlit UI
                   v          v
         KB tools          Analysis tools
      (summarizer,         (data analysis,
-      doc generator)       quality rating)
+      doc generator)       quality rating,
+                           fact lookup,
+                           visualization)
                   |          |
                   v          v
         Local extracted data + Pinecone
         retrieval (hybrid retriever)
 ```
+
+## 🧰 KB Tools Page
+
+| Tab | What it does |
+|---|---|
+| Summarizer | Short cited summary of a file or topic |
+| Document Generator | Fills a built-in or custom template from company data |
+| Data Analysis | Finds duplicates, missing or invalid values and mismatches between files |
+| Quality Rating | Scores a file from 1 to 10 |
+| Data Visualization | Bar charts chosen from a menu or a typed request; needs no LLM |
+| Agent Chat | Chat with the agent, which picks the right tool and shows charts in the answer |
 
 ## 🤖 Agent and Custom Tools
 
@@ -93,10 +132,12 @@ The RAG chatbot is extended into a LangChain agent (`agent.py`, built with `crea
 
 | Tool | Name and signature | File | What it does |
 |---|---|---|---|
+| Company Fact Lookup | `lookup_company_fact(question)` | `tools/fact_tools.py` | Exact answers for factual questions, using the same lookup as the chatbot. |
 | Knowledge Base Summarizer | `summarize_knowledge_base(topic, file_name, max_words)` | `tools/kb_tools.py` | Summarises one file (read from local extracted data) or a topic (retrieved through the hybrid retriever), with numbered `[n]` citations and a Sources list. |
 | Template-Based Document Generator | `generate_document(template, topic)` | `tools/kb_tools.py` | Fills a template (built-in: `employee_profile`, `department_brief`, `policy_summary`) from retrieved records. Copies values exactly, cites every filled field and writes "Not found in knowledge base" when a field is missing. |
 | Data Analysis Tool | `analyze_knowledge_base_data(criteria, file_name, deep)` | `tools/analysis_tools.py` | Finds data problems and reports findings with severity (High or Medium), file, record and reason. |
 | Data Quality Rating Tool | `rate_document_quality(file_name)` | `tools/analysis_tools.py` | Rates a file from 1 to 10. |
+| Data Visualization Tool | `visualize_knowledge_base_data(request)` | `tools/viz_tools.py` | Draws a bar chart for a plain request such as "show IT expenses": expenses by department or category, salaries by employee, average salary by department, projects by status or budget. Values are calculated in code from `data/extracted_documents.json`. |
 
 **Summarizer and Document Generator:** both follow strict-RAG rules, show amounts in INR with the rupee symbol and Indian digit grouping, and retry with a larger token budget because free reasoning models can return empty output.
 
@@ -131,6 +172,8 @@ The RAG chatbot is extended into a LangChain agent (`agent.py`, built with `crea
 ```bash
 python ingest_all.py
 ```
+
+If a file fails to download or extract, its previous data and vectors are kept, and the refresh names the file instead of reporting "up to date". Vectors are removed only for content that is really gone from Drive. If Drive returns no files at all, nothing is changed.
 
 or click **Refresh knowledge base** in the sidebar of any Streamlit page.
 
@@ -171,12 +214,15 @@ company-knowledge-ai/
 │   ├── vector_store.py
 │   ├── retriever.py
 │   ├── advanced_retriever.py
+│   ├── records.py
 │   └── structured_query.py
 │
 ├── tools/
 │   ├── __init__.py
 │   ├── kb_tools.py
-│   └── analysis_tools.py
+│   ├── analysis_tools.py
+│   ├── fact_tools.py
+│   └── viz_tools.py
 │
 ├── interface/
 │   ├── app.py
@@ -194,15 +240,19 @@ company-knowledge-ai/
 │   ├── ingestion_report.json
 │   └── chunks.json
 │
-├── credentials/
+├── docs/
+│   └── images/            # README screenshots
+│
+├── credentials/           # not in git
 │
 ├── agent.py
 ├── ingest_all.py
 ├── test_kb_tools.py
 ├── test_analysis_tools.py
+├── test_viz_tools.py
 ├── test_chunking.py
 ├── test_structured_query.py
-├── .env.example
+├── test_refresh.py
 ├── .gitignore
 ├── requirements.txt
 └── README.md
@@ -242,8 +292,6 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Requirements now also include `openai`, `langchain`, `langchain-openai` and `langchain-core`.
-
 ### 4. Configure environment variables
 
 Create a `.env` file in the project root.
@@ -266,22 +314,28 @@ Use your own API credentials. Never commit the `.env` file to GitHub.
 
 ### 5. Configure Google Drive
 
-Create Google OAuth credentials through Google Cloud Console, enable the Google Drive API, and place your OAuth client credentials in the `credentials/` directory.
+Create Google OAuth credentials through Google Cloud Console, enable the Google Drive API, and save your OAuth client file as `credentials/client_secret.json`. Set `FOLDER_ID` in `ingestion/document_loader.py` to your Drive folder.
+
+Then load the data once. The first run opens a browser for Google sign-in:
+
+```bash
+python ingest_all.py
+```
 
 ### 6. Run the application
 
 ```bash
-python -m streamlit run interface/app.py
+streamlit run interface/app.py
 ```
 
 The application will open in your browser. The **KB Tools** page appears in the sidebar.
 
 ## 🧪 Testing
 
-Run the offline unit tests (22 tests, no API keys needed):
+Run the offline unit tests (44 tests, no API keys needed):
 
 ```bash
-python -m unittest test_kb_tools test_analysis_tools
+python -m unittest test_kb_tools test_analysis_tools test_viz_tools test_structured_query test_refresh
 ```
 
 Command-line usage of the tools:
@@ -290,6 +344,7 @@ Command-line usage of the tools:
 python -m tools.kb_tools
 python -m tools.analysis_tools analyze ["criteria" [file]] [--deep]
 python -m tools.analysis_tools rate <file_name>
+python -m tools.viz_tools "show IT expenses"
 ```
 
 ## 💬 Example Questions
@@ -297,6 +352,8 @@ python -m tools.analysis_tools rate <file_name>
 Try asking:
 
 - Who manages the IT department?
+- What is the annual IT expenditure?
+- What is the status of PRJ003?
 - What is Rahul Nair's employee ID?
 - Who manages the Finance department?
 - What is the total IT department expenditure?
@@ -311,12 +368,16 @@ Tool examples (KB Tools page or Agent Chat):
 - Generate an employee profile for Priya Sharma
 - Check the company data for errors and inconsistencies
 - Rate the quality of expenses.json
+- Show IT expenses (draws a chart)
 - Criteria check: "Annual leave must be at least 25 days"
 
 The chatbot uses company documents to answer questions and provides supporting source references.
 
 ## ⚠️ Known Limitations
 
+- `openrouter/free` picks a different model per request, so the wording of RAG, summary and document answers can vary. Set `OPENROUTER_MODEL` to one specific model for steadier results.
+- LLM-written text can still contain mistakes. Check important figures in summaries and generated documents.
+- Free OpenRouter models have a per-minute rate limit.
 - Free OpenRouter models sometimes call extra tools or add stray tags.
 - The timeliness score is skipped because the last-modified date is not stored.
 - The contradiction check needs the one-time NLI model download (about 700 MB).
