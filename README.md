@@ -9,7 +9,6 @@ The project demonstrates how AI agents and RAG pipelines can be applied to enter
 ## 📸 Screenshots
 
 <!-- Save your screenshots in docs/images/ with exactly these file names and they will appear here. -->
-> Put the image files in `docs/images/`, using the file names below.
 
 ### Chatbot
 
