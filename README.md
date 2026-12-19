@@ -12,15 +12,19 @@ The project demonstrates how AI agents and RAG pipelines can be applied to enter
 
 ### Chatbot
 
-![Chatbot page](docs/images/chatbot.png)
+![Chatbot page](docs/images/chat.png)
 
-### KB Tools
+### Sidebar
 
-![KB Tools page](docs/images/kb_tools.png)
+![Sidebar page](docs/images/sidebar.png)
+
+### Tools
+
+![Tools](docs/images/Tool.png)
 
 ### Data Visualization
 
-![Data Visualization tab](docs/images/data_visualization.png)
+![Data Visualization tab](docs/images/Data_visual.png)
 
 ## 🚀 Key Features
 
