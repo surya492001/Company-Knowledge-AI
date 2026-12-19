@@ -12,7 +12,7 @@ The project demonstrates how AI agents and RAG pipelines can be applied to enter
 
 ### Chatbot
 
-![Chatbot page](docs/images/chat.png)
+![Chatbot page](docs/images/Chat.png)
 
 ### Sidebar
 
